@@ -37,6 +37,7 @@ pip install -e ".[dev]"
 | `GET` | `/targets/{name}` | Fetch single target configuration (`404` if missing) |
 | `GET` | `/targets/summary` | Return availability and latency rollups across all targets |
 | `DELETE` | `/targets/{name}` | Remove a target and its stored check history (`204`) |
+| `POST` | `/targets/prune` | Retain only the latest `?keep_latest=N` probe rows per target |
 | `POST` | `/targets/probe-all` | Probe all registered targets concurrently and persist results |
 | `POST` | `/targets/{name}/probe` | Run an on-demand probe for one target |
 | `GET` | `/targets/{name}/history` | Fetch recent probe checks (`?limit=20`) |

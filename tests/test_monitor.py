@@ -249,3 +249,33 @@ async def test_non_json_payload_preserves_status_and_get_single_target() -> None
     assert outcome.healthy is False
     assert outcome.status_code == 200
     assert "non-JSON" in (outcome.failure_reason or "")
+
+
+def test_prune_history_keeps_latest_checks_per_target() -> None:
+    store = HealthStore(":memory:")
+    client = TestClient(create_app(store))
+    assert client.post("/targets", json={"name": "orders-api", "url": "https://orders.example/h"}).status_code == 201
+
+    for idx in range(5):
+        store.record_outcome(
+            ProbeOutcome(
+                target_name="orders-api",
+                url="https://orders.example/h",
+                checked_at=f"2026-11-29T10:0{idx}:00Z",
+                status_code=200,
+                latency_ms=10.0 + idx,
+                healthy=True,
+                failure_reason=None,
+                attempt_count=1,
+            )
+        )
+
+    prune_resp = client.post("/targets/prune", params={"keep_latest": 2})
+    assert prune_resp.status_code == 200
+    assert prune_resp.json()["deleted"] == 3
+    history = client.get("/targets/orders-api/history", params={"limit": 10}).json()
+    assert len(history) == 2
+    assert [row["latency_ms"] for row in history] == [14.0, 13.0]
+
+    with pytest.raises(ValueError, match="positive integer"):
+        store.prune_history(keep_latest=0)

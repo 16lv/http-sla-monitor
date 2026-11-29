@@ -80,6 +80,13 @@ def create_app(store: HealthStore | None = None, db_path: str | None = None) -> 
     ) -> list[dict[str, object]]:
         return get_store().compute_all_summaries(limit=limit)
 
+    @app.post("/targets/prune")
+    def prune_probe_history(
+        keep_latest: int = Query(default=500, ge=1, le=5000),
+    ) -> dict[str, int]:
+        deleted = get_store().prune_history(keep_latest=keep_latest)
+        return {"deleted": deleted, "kept_per_target": keep_latest}
+
     @app.get("/targets/{name}")
     def get_target(name: str) -> TargetConfig:
         target = get_store().get_target(name)

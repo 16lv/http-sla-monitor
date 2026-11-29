@@ -298,6 +298,33 @@ class HealthStore:
             for target in self.list_targets()
         ]
 
+    def prune_history(self, keep_latest: int = 500) -> int:
+        if keep_latest < 1:
+            raise ValueError("keep_latest must be a positive integer.")
+        deleted = 0
+        with self._lock:
+            target_rows = self._conn.execute(
+                "SELECT DISTINCT target_name FROM probe_history"
+            ).fetchall()
+            for row in target_rows:
+                tname = str(row["target_name"])
+                cur = self._conn.execute(
+                    """
+                    DELETE FROM probe_history
+                    WHERE target_name = ?
+                      AND id NOT IN (
+                          SELECT id FROM probe_history
+                          WHERE target_name = ?
+                          ORDER BY id DESC
+                          LIMIT ?
+                      )
+                    """,
+                    (tname, tname, keep_latest),
+                )
+                deleted += int(cur.rowcount or 0)
+            self._conn.commit()
+        return deleted
+
 
 def _percentile(sorted_values: list[float], pct: float) -> float:
     if not sorted_values:
