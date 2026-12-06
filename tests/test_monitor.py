@@ -279,3 +279,40 @@ def test_prune_history_keeps_latest_checks_per_target() -> None:
 
     with pytest.raises(ValueError, match="positive integer"):
         store.prune_history(keep_latest=0)
+
+
+def test_summary_tracks_consecutive_failure_streak_and_history_health_filter() -> None:
+    store = HealthStore(":memory:")
+    client = TestClient(create_app(store))
+    assert client.post("/targets", json={"name": "billing-api", "url": "https://billing.example/h"}).status_code == 201
+
+    samples = [
+        (True, 200, 12.0, None),
+        (False, 503, 55.0, "HTTP 503"),
+        (False, 504, 120.0, "HTTP 504"),
+    ]
+    for idx, (ok, code, ms, reason) in enumerate(samples):
+        store.record_outcome(
+            ProbeOutcome(
+                target_name="billing-api",
+                url="https://billing.example/h",
+                checked_at=f"2026-12-06T12:0{idx}:00Z",
+                status_code=code,
+                latency_ms=ms,
+                healthy=ok,
+                failure_reason=reason,
+                attempt_count=1,
+            )
+        )
+
+    summary = client.get("/targets/billing-api/summary").json()
+    assert summary["consecutive_failures"] == 2
+    assert summary["last_healthy"] is False
+
+    failing_only = client.get("/targets/billing-api/history", params={"healthy_only": "false"}).json()
+    assert len(failing_only) == 2
+    assert all(not row["healthy"] for row in failing_only)
+
+    passing_only = client.get("/targets/billing-api/history", params={"healthy_only": "true"}).json()
+    assert len(passing_only) == 1
+    assert passing_only[0]["healthy"] is True

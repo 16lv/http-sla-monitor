@@ -40,8 +40,8 @@ pip install -e ".[dev]"
 | `POST` | `/targets/prune` | Retain only the latest `?keep_latest=N` probe rows per target |
 | `POST` | `/targets/probe-all` | Probe all registered targets concurrently and persist results |
 | `POST` | `/targets/{name}/probe` | Run an on-demand probe for one target |
-| `GET` | `/targets/{name}/history` | Fetch recent probe checks (`?limit=20`) |
-| `GET` | `/targets/{name}/summary` | Return availability percentage and latency percentiles (`?limit=200`) |
+| `GET` | `/targets/{name}/history` | Fetch recent probe checks (`?limit=20`, optional `?healthy_only=true\|false`) |
+| `GET` | `/targets/{name}/summary` | Return availability percentage, `consecutive_failures` streak, and latency percentiles (`?limit=200`) |
 
 ## Usage Examples
 

@@ -135,11 +135,12 @@ def create_app(store: HealthStore | None = None, db_path: str | None = None) -> 
     def get_history(
         name: str,
         limit: int = Query(default=20, ge=1, le=500),
+        healthy_only: bool | None = Query(default=None),
     ) -> list[dict[str, object]]:
         active_store = get_store()
         if active_store.get_target(name) is None:
             raise HTTPException(status_code=404, detail=f"Target '{name}' not found")
-        return active_store.list_history(name, limit=limit)
+        return active_store.list_history(name, limit=limit, healthy_only=healthy_only)
 
     @app.get("/targets/{name}/summary")
     def get_summary(

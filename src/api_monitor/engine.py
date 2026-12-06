@@ -215,21 +215,33 @@ class HealthStore:
             )
             self._conn.commit()
 
-    def list_history(self, target_name: str, limit: int = 20) -> list[dict[str, Any]]:
+    def list_history(
+        self,
+        target_name: str,
+        limit: int = 20,
+        healthy_only: bool | None = None,
+    ) -> list[dict[str, Any]]:
         if limit <= 0:
             raise ValueError("limit must be a positive integer.")
         clean_name = target_name.strip()
+        clauses = ["target_name = ?"]
+        params: list[Any] = [clean_name]
+        if healthy_only is not None:
+            clauses.append("healthy = ?")
+            params.append(1 if healthy_only else 0)
+        params.append(limit)
+        where_sql = " AND ".join(clauses)
         with self._lock:
             rows = self._conn.execute(
-                """
+                f"""
                 SELECT id, target_name, url, checked_at, status_code,
                        latency_ms, healthy, failure_reason, attempt_count
                 FROM probe_history
-                WHERE target_name = ?
+                WHERE {where_sql}
                 ORDER BY id DESC
                 LIMIT ?
                 """,
-                (clean_name, limit),
+                params,
             ).fetchall()
         return [
             {
@@ -267,6 +279,7 @@ class HealthStore:
                 "target_name": clean_name,
                 "total_checks": 0,
                 "availability_pct": 0.0,
+                "consecutive_failures": 0,
                 "p50_latency_ms": 0.0,
                 "p95_latency_ms": 0.0,
                 "p99_latency_ms": 0.0,
@@ -277,6 +290,11 @@ class HealthStore:
 
         latencies = sorted(float(r["latency_ms"]) for r in rows)
         healthy_count = sum(int(r["healthy"]) for r in rows)
+        consecutive_failures = 0
+        for r in rows:
+            if bool(r["healthy"]):
+                break
+            consecutive_failures += 1
         total = len(rows)
         latest = rows[0]
 
@@ -284,6 +302,7 @@ class HealthStore:
             "target_name": clean_name,
             "total_checks": total,
             "availability_pct": round((healthy_count / total) * 100.0, 2),
+            "consecutive_failures": consecutive_failures,
             "p50_latency_ms": round(_percentile(latencies, 50), 2),
             "p95_latency_ms": round(_percentile(latencies, 95), 2),
             "p99_latency_ms": round(_percentile(latencies, 99), 2),
